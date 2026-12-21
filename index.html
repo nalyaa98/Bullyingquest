@@ -488,7 +488,7 @@
                     <button onclick="nextFlashcard()" class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl shadow transition">Next Word ➔</button>
                 </div>
             </div>
-            <div id="finishWrap_activity1" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity1')">✅ Finish</button></div>
+            <div id="finishWrap_activity1" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity1')">✅ Submit Score</button></div>
         </div>
 
         <!-- ACTIVITY 2 VIEW: SPELLING BEE -->
@@ -526,7 +526,7 @@
 
                 <div id="spellingFeedback" class="p-3 rounded-xl hidden font-bold text-sm"></div>
             </div>
-            <div id="finishWrap_activity2" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity2')">✅ Finish</button></div>
+            <div id="finishWrap_activity2" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity2')">✅ Submit Score</button></div>
         </div>
 
         <!-- ACTIVITY 3 VIEW: FLOWER BASKET CHALLENGE -->
@@ -561,7 +561,7 @@
 
                 <div id="spillFeedback" class="mt-4 p-3 rounded-xl hidden font-bold text-sm"></div>
             </div>
-            <div id="finishWrap_activity3" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity3')">✅ Finish</button></div>
+            <div id="finishWrap_activity3" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity3')">✅ Submit Score</button></div>
         </div>
 
         <!-- ACTIVITY 4 VIEW: WORD RUNNER -->
@@ -612,7 +612,7 @@
                 <button onpointerdown="rnMove(1)" aria-label="Right">▶</button>
             </div>
             <p class="text-center text-xs text-slate-500 font-bold">Keyboard: ← → move, ↑ jump. Or tap the buttons.</p>
-            <div id="finishWrap_activity4" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity4')">✅ Finish</button></div>
+            <div id="finishWrap_activity4" class="fin-act-wrap hidden"><button class="fin-act" onclick="finishActivity('activity4')">✅ Submit Score</button></div>
         </div>
 
     </main>
@@ -638,6 +638,22 @@
             <h4 class="tm-h">📊 My own Google Sheet link (optional: only if you made your own)</h4>
             <div style="display:flex;gap:.5rem"><input id="scriptInput" class="tm-input" type="text" placeholder="Paste your link here (it ends with /exec)"><button class="tm-btn tm-sheet" onclick="saveScriptUrl()">Save &amp; new room</button></div>
             <button class="tm-btn tm-start" onclick="startRoomGame()">▶ Start the Game</button>
+        </div>
+    </div>
+
+    <!-- TEACHER PASSWORD (needed to host a game) -->
+    <div id="pwModal" class="tm-overlay hidden">
+        <div class="tm-card" style="max-width:420px;text-align:center">
+            <div class="tm-head">
+                <span class="tm-ico">🔑</span>
+                <div style="text-align:left"><h3>Teacher Password</h3><p>Type the password you received to host a game. Students do not need it.</p></div>
+            </div>
+            <div id="pwMsg" class="tm-err hidden"></div>
+            <input id="pwInput" class="tm-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your password" style="text-align:center;font-size:1.2rem;font-weight:800" onkeydown="if(event.key==='Enter')submitPw()">
+            <div style="display:flex;gap:.5rem;margin-top:.9rem">
+                <button class="tm-btn" style="background:#e2e8f0;color:#334155;flex:1" onclick="closePw()">Cancel</button>
+                <button class="tm-btn tm-sheet" style="flex:1" onclick="submitPw()">Continue</button>
+            </div>
         </div>
     </div>
 
@@ -668,7 +684,7 @@
     <!-- Activity timer + time-is-up message -->
     <div id="timeUpModal" class="fin-overlay hidden">
         <div class="fin-card">
-            <div style="font-size:3.5rem">⏰</div>
+            <div id="timeUpIcon" style="font-size:3.5rem">⏰</div>
             <h2 id="timeUpTitle">Time is up!</h2>
             <p style="font-weight:800;color:#475569;margin:.3rem 0">Please choose another activity.</p>
             <button class="fin-btn" onclick="closeTimeUp()">OK</button>
@@ -949,6 +965,8 @@
         const ACT_LIMITS = { activity1: 600, activity2: 480, activity3: 600, activity4: 300 };   // 10, 8, 10 and 5 minutes
         const ACT_NAMES = { activity1: 'Learn 15 words', activity2: 'Activity 2: Spelling Bee', activity3: 'Activity 3: Be a Buddy, not a Bully', activity4: 'Activity 4: Word Runner' };
         let actLeft = Object.assign({}, ACT_LIMITS), actCur = null, actLast = Date.now();
+        const ACT_MAX = { activity2: 15, activity3: 15, activity4: 7 };   // most roses a student can earn in each activity
+        let actScore = { activity1: 0, activity2: 0, activity3: 0, activity4: 0 };
 
         function actPill() {
             Object.keys(ACT_LIMITS).forEach(id => {
@@ -959,14 +977,20 @@
                 el.classList.toggle('low', sec <= 60);
             });
         }
+        function showSubmitted(id) {
+            document.getElementById('timeUpIcon').textContent = '✅';
+            document.getElementById('timeUpTitle').textContent = 'You already submitted your score for ' + ACT_NAMES[id] + '. You cannot play it again.';
+            document.getElementById('timeUpModal').classList.remove('hidden');
+        }
         function showTimeUp(id, justEnded) {
+            document.getElementById('timeUpIcon').textContent = '⏰';
             document.getElementById('timeUpTitle').textContent = justEnded ? 'Time is up for ' + ACT_NAMES[id] + '!' : 'Time is up. You cannot play ' + ACT_NAMES[id] + ' again.';
             document.getElementById('timeUpModal').classList.remove('hidden');
         }
         function closeTimeUp() { document.getElementById('timeUpModal').classList.add('hidden'); }
-        function lockAct(id) {
+        function lockAct(id, submitted) {
             document.querySelectorAll('button[onclick*="switchView(\'' + id + '\')"]').forEach(b => {
-                b.disabled = true; b.textContent = '⏰ Time is up';
+                b.disabled = true; b.textContent = submitted ? '✅ Submitted' : '⏰ Time is up';
                 b.style.background = '#94a3b8'; b.style.color = '#fff'; b.style.cursor = 'not-allowed';
             });
         }
@@ -992,9 +1016,12 @@
         function showFinish(id) { const w = document.getElementById('finishWrap_' + id); if (w) w.classList.remove('hidden'); }
         function hideFinish(id) { const w = document.getElementById('finishWrap_' + id); if (w) w.classList.add('hidden'); }
         function finishActivity(id) {
+            if (!confirm('Submit your score? You cannot play this activity again.')) return;
             actFinished[id] = true;
-            checkAllDone();
             hideFinish(id);
+            lockAct(id, true);
+            checkAllDone();
+            saveMyProgress(true);
             goHome();
             if (id === 'activity4') openFinal();
         }
@@ -1008,6 +1035,7 @@
 
         function switchView(viewId) {
             if (ACT_LIMITS[viewId] && actLeft[viewId] <= 0) { lockAct(viewId); showTimeUp(viewId, false); return; }
+            if (ACT_LIMITS[viewId] && actFinished[viewId]) { lockAct(viewId, true); showSubmitted(viewId); return; }
             document.getElementById('homeGrid').classList.add('hidden');
             document.getElementById('activity1View').classList.add('hidden');
             document.getElementById('activity2View').classList.add('hidden');
@@ -1019,7 +1047,6 @@
             } else {
                 document.getElementById(viewId + 'View').classList.remove('hidden');
             }
-            if (actFinished[viewId]) resetActivity(viewId);
             if (viewId === 'activity4') runStart();
             actCur = ACT_LIMITS[viewId] ? viewId : null;
             actLast = Date.now();
@@ -1068,6 +1095,12 @@
         }
 
         function addQuarterRose(amount) {
+            const aid = actCur;
+            if (aid && ACT_MAX[aid] != null) {
+                const cur = actScore[aid] || 0;
+                if (amount > 0) amount = Math.max(0, Math.min(amount, ACT_MAX[aid] - cur));
+                actScore[aid] = Math.max(0, cur + amount);
+            }
             totalQuarterRoses = Math.max(0, totalQuarterRoses + amount);
             updateFlowerDisplay();
             saveMyProgress();
@@ -1611,11 +1644,14 @@
         function scriptRoom(url) {
             return {
                 async call(d) {
-                    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d) });
-                    if (!r.ok) throw new Error('http ' + r.status);
-                    const j = await r.json();
-                    if (j && j.error) throw new Error(j.error);
-                    return j;
+                    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+                    try {
+                        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d), signal: ctl.signal });
+                        if (!r.ok) throw new Error('http ' + r.status);
+                        const j = await r.json();
+                        if (j && j.error) throw new Error(j.error);
+                        return j;
+                    } finally { clearTimeout(to); }
                 }
             };
         }
@@ -1631,17 +1667,23 @@
                 if (r && now - r.beat > STALE_LOCAL_MS) { delete all[d.code]; this.save(all); r = null; }
                 if (!r) return { gone: true };
                 if (d.a === 'status') return { status: r.status };
-                if (d.a === 'join') { const sid = 's' + Math.random().toString(36).slice(2, 8); r.students[sid] = { name: d.name, cls: d.cls, q: 0, done: false, joined: now, t: now, mist: [] }; this.save(all); return { sid: sid, status: r.status }; }
+                if (d.a === 'join') {
+                    const key = (d.name + '|' + d.cls).trim().toLowerCase();
+                    const ex = Object.keys(r.students).find(id => (r.students[id].name + '|' + r.students[id].cls).trim().toLowerCase() === key);
+                    if (ex) { const e = r.students[ex]; e.t = now; this.save(all); return { sid: ex, status: r.status, resume: { q: e.q, done: e.done, fin: e.fin || [], sc: e.sc || {}, tl: e.tl || {} } }; }
+                    const sid = 's' + Math.random().toString(36).slice(2, 8); r.students[sid] = { name: d.name, cls: d.cls, q: 0, done: false, joined: now, t: now, mist: [], fin: [], sc: {}, tl: {} }; this.save(all); return { sid: sid, status: r.status };
+                }
                 if (d.a === 'progress') {
                     const st = r.students[d.sid] || (r.students[d.sid] = { name: d.name, cls: d.cls, q: 0, done: false, joined: now, t: now, mist: [] });
                     st.q = Number(d.q) || 0; st.done = !!d.done; st.t = now;
+                    st.fin = Array.from(new Set((st.fin || []).concat(d.fin || []))); st.sc = d.sc || st.sc || {}; st.tl = d.tl || st.tl || {};
                     (d.mist || []).forEach(m => { if (!st.mist.some(x => x.id === m.id)) st.mist.push(m); });
                     this.save(all); return { status: r.status };
                 }
                 if (d.a === 'snap') {
                     r.beat = now; this.save(all);
                     const students = [], mistakes = [];
-                    Object.keys(r.students).forEach(id => { const x = r.students[id]; students.push({ sid: id, name: x.name, cls: x.cls, q: x.q, done: x.done, joined: x.joined, t: x.t }); x.mist.forEach(m => mistakes.push({ t: m.t, name: x.name, cls: x.cls, detail: m.detail, deduct: m.deduct })); });
+                    Object.keys(r.students).forEach(id => { const x = r.students[id]; students.push({ sid: id, name: x.name, cls: x.cls, q: x.q, done: x.done, joined: x.joined, t: x.t, nfin: (x.fin || []).length }); x.mist.forEach(m => mistakes.push({ t: m.t, name: x.name, cls: x.cls, detail: m.detail, deduct: m.deduct })); });
                     mistakes.sort((a, b) => b.t - a.t);
                     return { status: r.status, students: students, mistakes: mistakes.slice(0, 300) };
                 }
@@ -1678,6 +1720,7 @@
                     showJoinMsg('');
                     myRoom = room; mySid = r.sid; status = r.status; myJoined = Date.now(); myDone = false; pendingMist = [];
                     currentStudentName = name; currentStudentClass = cls;
+                    if (r.resume) restoreProgress(r.resume);
                     ok = true;
                 }
             } catch (err) {
@@ -1690,10 +1733,15 @@
             document.getElementById('displayStudentClass').textContent = cls;
             document.getElementById('waitName').textContent = name;
             document.getElementById('waitClass').textContent = cls;
-            clearInterval(roomTimer); roomTimer = setInterval(() => saveMyProgress(true), 15000);
+            clearInterval(roomTimer); roomTimer = setInterval(roomPing, 15000);
             if (status === 'started') enterGame(); else showWaiting();
         }
 
+        async function roomPing() {
+            if (!myRoom) return;
+            if (!myDone) { saveMyProgress(true); return; }
+            try { const r = await srv().call({ a: 'status', code: myRoom }); if (r.gone) roomEnded(); } catch (e) {}
+        }
         function showWaiting() {
             document.getElementById('loginPane').classList.add('hidden');
             document.getElementById('waitScreen').classList.remove('hidden');
@@ -1737,7 +1785,7 @@
             flushing = true;
             const mist = pendingMist.splice(0);
             try {
-                const r = await srv().call({ a: 'progress', code: myRoom, sid: mySid, name: currentStudentName, cls: currentStudentClass, q: totalQuarterRoses, done: !!myDone, mist: mist });
+                const r = await srv().call({ a: 'progress', code: myRoom, sid: mySid, name: currentStudentName, cls: currentStudentClass, q: totalQuarterRoses, done: !!myDone, mist: mist, fin: Object.keys(actFinished).filter(k => actFinished[k]), sc: actScore, tl: Object.fromEntries(Object.keys(actLeft).map(k => [k, Math.round(actLeft[k])])) });
                 if (r.gone) { flushing = false; roomEnded(); return; }
             } catch (e) { pendingMist = mist.concat(pendingMist); }
             flushing = false;
@@ -1751,10 +1799,67 @@
             if (myDone) return;
             if (Object.keys(ACT_LIMITS).every(id => actFinished[id] || actLeft[id] <= 0)) { myDone = true; saveMyProgress(true); }
         }
-        function finishGame() { myDone = true; saveMyProgress(true); openFinal(); }
+        function finishGame() {
+            if (!myDone && !confirm('Finish the game? You cannot play any activity again.')) return;
+            Object.keys(ACT_LIMITS).forEach(id => { actFinished[id] = true; hideFinish(id); lockAct(id, true); });
+            myDone = true; saveMyProgress(true); openFinal();
+        }
+        function restoreProgress(rs) {
+            totalQuarterRoses = Number(rs.q) || 0; updateFlowerDisplay();
+            (rs.fin || []).forEach(id => { if (ACT_LIMITS[id]) { actFinished[id] = true; lockAct(id, true); } });
+            Object.keys(rs.sc || {}).forEach(k => { actScore[k] = Number(rs.sc[k]) || 0; });
+            Object.keys(rs.tl || {}).forEach(k => { if (ACT_LIMITS[k]) { actLeft[k] = Math.min(actLeft[k], Number(rs.tl[k])); if (actLeft[k] <= 0) lockAct(k); } });
+            myDone = !!rs.done;
+        }
 
         /* ---------- Teacher side ---------- */
+        /* a timer that keeps running even when the page is hidden or in the background */
+        function makeTicker(fn, ms) {
+            let fallback = null, stop = null;
+            const startFallback = () => { if (!fallback) fallback = setInterval(fn, ms); };
+            try {
+                const w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},' + ms + ')'], { type: 'text/javascript' })));
+                w.onmessage = fn; w.onerror = startFallback;
+                stop = () => { w.terminate(); clearInterval(fallback); };
+            } catch (e) { startFallback(); stop = () => clearInterval(fallback); }
+            return stop;
+        }
+        /* keeps the laptop screen awake while the teacher hosts */
+        let wakeLock = null;
+        async function keepAwake(on) {
+            try {
+                if (on) { if (!wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } }
+                else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+            } catch (e) {}
+        }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && hostCode) keepAwake(true); });
+
         let hostCode = null, hostRoom = null, hostTimer = null, hostTick = null, autoEndAt = null, hostEnding = false, hostPolling = false;
+
+        /* Teacher password: checked by the Licenses tab of the Google Sheet (never stored in this file) */
+        function getDeviceId() {
+            let d = null;
+            try { d = localStorage.getItem('bq_device'); } catch (e) {}
+            if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); try { localStorage.setItem('bq_device', d); } catch (e) {} }
+            return d;
+        }
+        function getHostPw() { try { return localStorage.getItem('bq_host_pw') || ''; } catch (e) { return ''; } }
+        function forgetHostPw() { try { localStorage.removeItem('bq_host_pw'); } catch (e) {} }
+        function showPw(msg) {
+            const m = document.getElementById('pwMsg');
+            m.textContent = msg || ''; m.classList.toggle('hidden', !msg);
+            document.getElementById('pwInput').value = '';
+            document.getElementById('pwModal').classList.remove('hidden');
+            setTimeout(() => { try { document.getElementById('pwInput').focus(); } catch (e) {} }, 50);
+        }
+        function closePw() { document.getElementById('pwModal').classList.add('hidden'); }
+        function submitPw() {
+            const v = document.getElementById('pwInput').value.trim();
+            if (!v) { showPw('Please type your password.'); return; }
+            try { localStorage.setItem('bq_host_pw', v); } catch (e) {}
+            closePw();
+            openHost();
+        }
 
         async function openHost() {
             const msg = document.getElementById('hostMsg'); msg.classList.add('hidden');
@@ -1769,15 +1874,28 @@
             let code = hostCode || localStorage.getItem('bq_host_code');
             try {
                 if (code) { const r = await srv().call({ a: 'snap', code: code }); if (r.gone) code = null; else hostRoom = r; }
-                if (!code) { const r = await srv().call({ a: 'create' }); code = r.code; hostRoom = null; }
+                if (!code) {
+                    const pw = shared ? getHostPw() : '';
+                    if (shared && !pw) { closeHost(); showPw(''); return; }
+                    const r = await srv().call({ a: 'create', pw: pw, device: getDeviceId() });
+                    code = r.code; hostRoom = null;
+                }
             } catch (e) {
+                const em = String((e && e.message) || '');
+                if (em === 'bad' || em === 'expired') {
+                    forgetHostPw(); closeHost();
+                    showPw(em === 'expired' ? 'This password has expired. Please contact Teacher Alyaa.' : 'Wrong password. Please check and try again.');
+                    return;
+                }
+                const pwMsgs = { limit: 'This password is already being used on 7 devices today. Please try again tomorrow.', rooms: 'This password has reached its limit of 20 games today. Please try again tomorrow.', wait: 'Too many wrong tries. Please wait a few minutes.' };
+                if (pwMsgs[em]) { msg.textContent = pwMsgs[em]; msg.classList.remove('hidden'); return; }
                 msg.textContent = 'Cannot connect to your Google Sheet link. Check the internet and the link, then try again.'; msg.classList.remove('hidden'); return;
             }
             try { localStorage.setItem('bq_host_code', code); } catch (e) {}
             hostCode = code; hostEnding = false;
             document.getElementById('hostCode').textContent = code;
             document.getElementById('dashCode').textContent = code;
-            clearInterval(hostTimer); hostTimer = setInterval(hostPoll, POLL_MS);
+            if (hostTimer) hostTimer(); hostTimer = makeTicker(hostPoll, POLL_MS); keepAwake(true);
             clearInterval(hostTick); hostTick = setInterval(hostTickFn, 1000);
             hostPoll();
         }
@@ -1791,7 +1909,7 @@
             hostPolling = false;
         }
         function hostGone() { cleanupHost(); closeHost(); closeDash(); try { localStorage.removeItem('bq_host_code'); } catch (e) {} }
-        function cleanupHost() { clearInterval(hostTimer); clearInterval(hostTick); hostCode = null; hostRoom = null; autoEndAt = null; }
+        function cleanupHost() { if (hostTimer) hostTimer(); hostTimer = null; keepAwake(false); clearInterval(hostTick); hostCode = null; hostRoom = null; autoEndAt = null; }
         function closeHost() { document.getElementById('hostModal').classList.add('hidden'); }
         function closeDash() { document.getElementById('dashModal').classList.add('hidden'); }
         function saveScriptUrl() {
@@ -1828,10 +1946,10 @@
             const medals = ['🥇', '🥈', '🥉'], places = ['1ST PLACE', '2ND PLACE', '3RD PLACE'];
             document.getElementById('dashTop3').innerHTML = [0, 1, 2].map(i => {
                 const x = ranked[i];
-                return '<div class="tm-t' + (i + 1) + '"><div class="m">' + medals[i] + '</div><div class="p">' + places[i] + '</div><div class="n">' + (x ? esc(x.name) : '—') + '</div>' + (x ? '<div>' + esc(x.cls) + ' • <b>' + x.q + ' 🌹</b></div>' : '') + '</div>';
+                return '<div class="tm-t' + (i + 1) + '"><div class="m">' + medals[i] + '</div><div class="p">' + places[i] + '</div><div class="n">' + (x ? esc(x.name) : '—') + '</div>' + (x ? '<div>' + esc(x.cls) + ' • <b>' + x.q + ' 🌹</b> • ' + (x.nfin || 0) + '/4 submitted</div>' : '') + '</div>';
             }).join('');
             const others = ranked.slice(3);
-            document.getElementById('dashBoard').innerHTML = others.length ? others.map((x, i) => '<tr><td>' + (i + 4) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + esc(x.cls) + '</td><td><b>' + x.q + ' 🌹</b></td></tr>').join('') : '<tr><td class="e" colspan="4">Other students will appear here.</td></tr>';
+            document.getElementById('dashBoard').innerHTML = others.length ? others.map((x, i) => '<tr><td>' + (i + 4) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + esc(x.cls) + '</td><td><b>' + x.q + ' 🌹</b> <span style="color:#64748b;font-size:.8rem">(' + (x.nfin || 0) + '/4 submitted)</span></td></tr>').join('') : '<tr><td class="e" colspan="4">Other students will appear here.</td></tr>';
             const mi = r.mistakes || [];
             document.getElementById('dashMistakes').innerHTML = mi.length ? mi.map(x => '<tr><td>' + timeText(x.t) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.cls) + '</td><td>' + esc(x.detail) + '</td><td>' + esc(x.deduct) + '</td></tr>').join('') : '<tr><td class="e" colspan="5">No mistakes recorded yet.</td></tr>';
         }
