@@ -635,8 +635,6 @@
             </div>
             <h4 class="tm-h">👥 Students in the room: <span id="hostCount">0</span></h4>
             <div id="hostStudents" class="tm-chips"></div>
-            <h4 class="tm-h">📊 My own Google Sheet link (optional: only if you made your own)</h4>
-            <div style="display:flex;gap:.5rem"><input id="scriptInput" class="tm-input" type="text" placeholder="Paste your link here (it ends with /exec)"><button class="tm-btn tm-sheet" onclick="saveScriptUrl()">Save &amp; new room</button></div>
             <button class="tm-btn tm-start" onclick="startRoomGame()">▶ Start the Game</button>
         </div>
     </div>
@@ -1628,7 +1626,7 @@
 
         try { const b = new URLSearchParams(location.search).get('b'); if (b) sessionStorage.setItem('bq_backend', b); } catch (e) {}
         function backendUrl() {
-            try { return sessionStorage.getItem('bq_backend') || localStorage.getItem('bq_script') || DEFAULT_BACKEND || ''; } catch (e) { return DEFAULT_BACKEND || ''; }
+            return DEFAULT_BACKEND || '';
         }
         function toScriptUrl(x) { return /^https?:\/\//.test(x) ? x : 'https://script.google.com/macros/s/' + x + '/exec'; }
         function studentLink() {
@@ -1866,7 +1864,6 @@
             const url = backendUrl();
             const shared = !!url && !!DEFAULT_BACKEND && toScriptUrl(url) === toScriptUrl(DEFAULT_BACKEND);
             document.getElementById('hostMode').textContent = shared ? '☁️ Online mode: students open this same game link and type the room code.' : (url ? '☁️ Online mode: your own Google Sheet is connected.' : '💻 Test mode: only works on this computer. Paste your Google Sheet link below to go online.');
-            document.getElementById('scriptInput').value = localStorage.getItem('bq_script') || '';
             const box = document.getElementById('studentLinkBox');
             box.classList.toggle('hidden', !url || shared);
             if (url) document.getElementById('studentLink').value = studentLink();
@@ -1912,13 +1909,6 @@
         function cleanupHost() { if (hostTimer) hostTimer(); hostTimer = null; keepAwake(false); clearInterval(hostTick); hostCode = null; hostRoom = null; autoEndAt = null; }
         function closeHost() { document.getElementById('hostModal').classList.add('hidden'); }
         function closeDash() { document.getElementById('dashModal').classList.add('hidden'); }
-        function saveScriptUrl() {
-            const v = document.getElementById('scriptInput').value.trim();
-            try { if (v) localStorage.setItem('bq_script', v); else localStorage.removeItem('bq_script'); } catch (e) {}
-            try { sessionStorage.removeItem('bq_backend'); } catch (e) {}
-            cleanupHost(); try { localStorage.removeItem('bq_host_code'); } catch (e) {}
-            openHost();
-        }
         function copyText(text, btnId, label) {
             const btn = document.getElementById(btnId);
             const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(t); };
